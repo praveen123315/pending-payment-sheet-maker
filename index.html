@@ -1,0 +1,1151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Pending Payment Sheet Maker – Surface Paints</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet"/>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root {
+    --ink: #0d0d0d;
+    --paper: #f5f1e8;
+    --paper2: #ede8d7;
+    --accent: #c8321a;
+    --accent2: #1a6bc8;
+    --gold: #c8991a;
+    --green: #1a8c45;
+    --border: #b8b09a;
+    --shadow: rgba(13,13,13,0.12);
+    --card: #fff9ef;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--paper);
+    font-family: 'DM Sans', sans-serif;
+    color: var(--ink);
+    min-height: 100vh;
+  }
+  /* Grain texture overlay */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 0;
+  }
+
+  /* HEADER */
+  header {
+    background: var(--ink);
+    color: var(--paper);
+    padding: 18px 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    border-bottom: 4px solid var(--accent);
+    position: sticky; top: 0; z-index: 100;
+    box-shadow: 0 4px 24px var(--shadow);
+  }
+  .logo { display: flex; flex-direction: column; }
+  .logo-name {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem; letter-spacing: 3px;
+    color: var(--paper);
+    line-height: 1;
+  }
+  .logo-sub {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.65rem; letter-spacing: 2px;
+    color: var(--accent); text-transform: uppercase;
+    margin-top: 2px;
+  }
+  .header-badge {
+    background: var(--accent);
+    color: #fff;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1rem; letter-spacing: 2px;
+    padding: 6px 16px; border-radius: 2px;
+  }
+
+  /* MAIN LAYOUT */
+  .main { max-width: 1200px; margin: 0 auto; padding: 32px 24px; position: relative; z-index: 1; }
+
+  /* SECTION TITLE */
+  .section-title {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.5rem; letter-spacing: 3px;
+    color: var(--ink); margin-bottom: 6px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section-title::after {
+    content: ''; flex: 1; height: 2px;
+    background: linear-gradient(90deg, var(--border), transparent);
+  }
+  .section-desc {
+    font-size: 0.82rem; color: #777; margin-bottom: 18px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  /* CARDS */
+  .card {
+    background: var(--card);
+    border: 1.5px solid var(--border);
+    border-radius: 6px;
+    padding: 24px;
+    margin-bottom: 24px;
+    box-shadow: 4px 4px 0 var(--paper2);
+  }
+
+  /* STEP GRID */
+  .steps-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media(max-width:680px){ .steps-grid{ grid-template-columns: 1fr; } }
+
+  .step-num {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 3.5rem; color: var(--paper2);
+    line-height: 1; user-select: none;
+    position: absolute; top: 10px; right: 16px;
+  }
+  .step-card { position: relative; overflow: hidden; }
+  .step-label {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1rem; letter-spacing: 2px;
+    color: var(--accent); margin-bottom: 12px;
+  }
+
+  /* INPUTS */
+  label { font-size: 0.78rem; font-weight: 600; letter-spacing: 0.5px; display: block; margin-bottom: 5px; color: #444; }
+  input[type=text], input[type=date], input[type=number], select, textarea {
+    width: 100%; padding: 9px 12px;
+    border: 1.5px solid var(--border);
+    border-radius: 4px;
+    background: #fff;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.9rem; color: var(--ink);
+    transition: border-color 0.15s;
+    outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent2); }
+  .input-row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 14px; }
+  @media(max-width:500px){ .input-row{ grid-template-columns: 1fr; } }
+
+  /* FILE DROP */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: 6px;
+    padding: 32px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.2s;
+    background: #fffdf7;
+    position: relative;
+  }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: var(--accent2); background: #f0f6ff; }
+  .drop-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .drop-icon { font-size: 2.2rem; margin-bottom: 8px; }
+  .drop-text { font-size: 0.85rem; color: #666; }
+  .drop-text strong { color: var(--ink); }
+  .file-chosen { margin-top: 10px; font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: var(--green); display: none; }
+
+  /* TABLE */
+  .table-wrap { overflow-x: auto; border-radius: 4px; border: 1.5px solid var(--border); }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  thead { background: var(--ink); color: var(--paper); }
+  thead th { padding: 10px 14px; text-align: left; font-family: 'Bebas Neue', sans-serif; letter-spacing: 1.5px; font-size: 0.9rem; white-space: nowrap; }
+  tbody tr { border-bottom: 1px solid var(--paper2); transition: background 0.1s; }
+  tbody tr:hover { background: #fffbf3; }
+  tbody td { padding: 8px 14px; vertical-align: middle; }
+  .sno { font-family: 'JetBrains Mono', monospace; font-size: 0.75rem; color: #aaa; }
+  .days-badge {
+    display: inline-block;
+    padding: 2px 10px; border-radius: 20px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem; font-weight: 600;
+  }
+  .days-30 { background: #fff3cd; color: #856404; }
+  .days-60 { background: #ffe0cc; color: #9a3412; }
+  .days-90 { background: #ffd5d5; color: #7f1d1d; }
+  .days-ok { background: #d4f5e2; color: #166534; }
+  .amt { font-family: 'JetBrains Mono', monospace; font-size: 0.82rem; text-align: right; }
+  .status-clear { color: var(--green); font-weight: 600; font-size: 0.78rem; }
+  .status-pending { color: var(--accent); font-weight: 600; font-size: 0.78rem; }
+
+  /* ROW EDIT */
+  .edit-row-wrap { display: flex; gap: 8px; align-items: center; }
+  .edit-row-wrap input { width: 120px; padding: 4px 8px; font-size: 0.8rem; }
+  .btn-rm { background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 3px; padding: 3px 8px; cursor: pointer; font-size: 0.75rem; transition: all 0.15s; }
+  .btn-rm:hover { background: var(--accent); color: #fff; }
+
+  /* ADD ROW */
+  .add-row-grid { display: grid; grid-template-columns: 2fr 1.5fr 1.5fr auto; gap: 10px; align-items: end; margin-top: 12px; }
+  @media(max-width:600px){ .add-row-grid{ grid-template-columns: 1fr 1fr; } }
+
+  /* BUTTONS */
+  .btn { cursor: pointer; border-radius: 4px; font-family: 'DM Sans', sans-serif; font-weight: 600; transition: all 0.15s; border: none; display: inline-flex; align-items: center; gap: 7px; font-size: 0.9rem; padding: 11px 22px; }
+  .btn-primary { background: var(--accent); color: #fff; box-shadow: 3px 3px 0 rgba(200,50,26,0.3); }
+  .btn-primary:hover { background: #a82a14; transform: translate(-1px,-1px); box-shadow: 4px 4px 0 rgba(200,50,26,0.3); }
+  .btn-secondary { background: var(--ink); color: var(--paper); box-shadow: 3px 3px 0 rgba(0,0,0,0.2); }
+  .btn-secondary:hover { background: #222; transform: translate(-1px,-1px); }
+  .btn-outline { background: transparent; color: var(--ink); border: 1.5px solid var(--border); }
+  .btn-outline:hover { border-color: var(--ink); }
+  .btn-success { background: var(--green); color: #fff; box-shadow: 3px 3px 0 rgba(26,140,69,0.25); }
+  .btn-success:hover { background: #146b36; }
+  .btn-info { background: var(--accent2); color: #fff; box-shadow: 3px 3px 0 rgba(26,107,200,0.2); }
+  .btn-info:hover { background: #1558a0; }
+  .btn-group { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+  .btn svg { width: 17px; height: 17px; fill: currentColor; flex-shrink: 0; }
+
+  /* SUMMARY BAR */
+  .summary-bar {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+    gap: 14px; margin-bottom: 20px;
+  }
+  .summary-item {
+    background: var(--card); border: 1.5px solid var(--border);
+    border-radius: 5px; padding: 14px 16px;
+    box-shadow: 2px 2px 0 var(--paper2);
+  }
+  .summary-val { font-family: 'Bebas Neue', sans-serif; font-size: 1.8rem; color: var(--ink); }
+  .summary-val.red { color: var(--accent); }
+  .summary-val.green { color: var(--green); }
+  .summary-lbl { font-size: 0.72rem; color: #888; letter-spacing: 0.5px; margin-top: 2px; }
+
+  /* TABS */
+  .tab-bar { display: flex; gap: 0; border-bottom: 2px solid var(--border); margin-bottom: 0; }
+  .tab-btn {
+    padding: 10px 20px; background: none; border: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif; font-weight: 600; font-size: 0.85rem;
+    color: #888; border-bottom: 3px solid transparent; margin-bottom: -2px;
+    transition: all 0.15s; white-space: nowrap;
+  }
+  .tab-btn.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-pane { display: none; padding-top: 16px; }
+  .tab-pane.active { display: block; }
+
+  /* ALERT */
+  .alert { padding: 12px 16px; border-radius: 4px; font-size: 0.85rem; margin-bottom: 16px; display: none; }
+  .alert-info { background: #e8f4fd; border: 1px solid #93c5fd; color: #1e40af; }
+  .alert-success { background: #d4f5e2; border: 1px solid #6ee7b7; color: #166534; }
+  .alert-error { background: #fde8e8; border: 1px solid #fca5a5; color: #991b1b; }
+
+  /* SPINNER */
+  .spinner { display: none; width: 18px; height: 18px; border: 2px solid rgba(255,255,255,0.3); border-top-color: #fff; border-radius: 50%; animation: spin 0.6s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* EMPTY STATE */
+  .empty-state { text-align: center; padding: 50px 20px; color: #aaa; }
+  .empty-state-icon { font-size: 3rem; margin-bottom: 12px; }
+  .empty-state-text { font-size: 0.9rem; }
+
+  /* INVOICE DATE column tooltip */
+  .hint { font-size: 0.73rem; color: #999; margin-top: 3px; }
+
+  /* PRINT / PDF styles */
+  @media print {
+    header, .no-print { display: none !important; }
+    body { background: #fff; }
+    .card { box-shadow: none; border: 1px solid #ccc; }
+  }
+
+  /* Responsive header */
+  @media(max-width:480px){ .header-badge { display: none; } }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-name">Surface Paints Pvt. Ltd.</div>
+    <div class="logo-sub">Pending Payment Sheet Maker</div>
+  </div>
+  <div class="header-badge">Tally Export Tool</div>
+</header>
+
+<div class="main">
+
+  <!-- STEP 1 & 2 -->
+  <div class="steps-grid">
+
+    <!-- STEP 1 -->
+    <div class="card step-card">
+      <div class="step-num">01</div>
+      <div class="step-label">Step 1 — Sheet Configuration</div>
+      <div class="input-row">
+        <div>
+          <label>Sheet Title / Name</label>
+          <input type="text" id="sheetTitle" value="Pending Payment Sheet" placeholder="e.g. IOCL Group Pending"/>
+        </div>
+        <div>
+          <label>Prepared By</label>
+          <input type="text" id="preparedBy" value="" placeholder="Your name"/>
+        </div>
+      </div>
+      <div class="input-row">
+        <div>
+          <label>📅 First Date of Pending Payment Sheet</label>
+          <input type="date" id="pendingFromDate" />
+          <div class="hint">This is the date from which payment is considered pending</div>
+        </div>
+        <div>
+          <label>📅 Current / As-On Date</label>
+          <input type="date" id="asOnDate" />
+          <div class="hint">Today's date or comparison date (for DAYS calculation)</div>
+        </div>
+      </div>
+      <div class="input-row">
+        <div>
+          <label>📅 Last Invoice Date (optional – overrides row-level)</label>
+          <input type="date" id="globalInvoiceDate" />
+          <div class="hint">⚠ Only used if a row has NO invoice date set. Per-row dates take priority.</div>
+        </div>
+        <div>
+          <label>Group / Category Name</label>
+          <input type="text" id="groupName" placeholder="e.g. IOCL GROUP, HPCL GROUP…"/>
+        </div>
+      </div>
+      <div class="input-row">
+        <div>
+          <label>👤 Sales Person Name</label>
+          <input type="text" id="salesPerson" placeholder="e.g. Pradeep Pandey, Shiv Shakti…"/>
+          <div class="hint">Will appear on sheet header and in each export</div>
+        </div>
+        <div>
+          <label>📞 Sales Person Contact (optional)</label>
+          <input type="text" id="salesContact" placeholder="Mobile / Email"/>
+        </div>
+      </div>
+    </div>
+
+    <!-- STEP 2 -->
+    <div class="card step-card">
+      <div class="step-num">02</div>
+      <div class="step-label">Step 2 — Upload Tally Export (XLSX)</div>
+      <div class="drop-zone" id="dropZone">
+        <input type="file" id="fileInput" accept=".xlsx,.xls" multiple/>
+        <div class="drop-icon">📂</div>
+        <div class="drop-text"><strong>Click or drag</strong> your Tally export XLSX here<br/>
+          <span style="font-size:0.75rem;color:#aaa">Supports the Group Summary format exported from Tally</span>
+        </div>
+        <div class="file-chosen" id="fileChosen"></div>
+      </div>
+      <div style="margin-top:14px">
+        <label>Or select which sheet to load (after upload):</label>
+        <select id="sheetSelect" style="margin-top:5px">
+          <option value="">— upload file first —</option>
+        </select>
+      </div>
+      <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap">
+        <button class="btn btn-secondary" onclick="loadSheetData()">
+          <svg viewBox="0 0 24 24"><path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z"/></svg>
+          Load from XLSX
+        </button>
+        <button class="btn btn-outline" onclick="loadDemo()">Load Demo Data</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ALERT ZONE -->
+  <div class="alert alert-info" id="alertInfo"></div>
+  <div class="alert alert-success" id="alertSuccess"></div>
+  <div class="alert alert-error" id="alertError"></div>
+
+
+  <!-- STEP 3: PREVIOUS SHEET COMPARISON -->
+  <div class="card step-card" id="prevSheetCard">
+    <div class="step-num">03</div>
+    <div class="step-label">Step 3 — Upload Previous Payment Sheet (for Comparison)</div>
+    <p style="font-size:0.82rem;color:#666;margin-bottom:14px;line-height:1.6">
+      Upload your <strong>old pending payment sheet</strong> (same XLSX format). The tool will compare each party:
+      mark cleared ones as <span style="color:var(--green);font-weight:600">CLEAR</span>, show increased/new amounts,
+      and flag <span style="color:var(--accent);font-weight:600">NEW</span> parties added since last sheet.
+    </p>
+    <div class="drop-zone" id="prevDropZone">
+      <input type="file" id="prevFileInput" accept=".xlsx,.xls"/>
+      <div class="drop-icon">🗂️</div>
+      <div class="drop-text"><strong>Click or drag</strong> your previous pending payment XLSX here</div>
+      <div class="file-chosen" id="prevFileChosen"></div>
+    </div>
+    <div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+      <button class="btn btn-secondary" onclick="runComparison()">
+        <svg viewBox="0 0 24 24" style="width:17px;height:17px;fill:currentColor"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+        Run Comparison
+      </button>
+      <span id="prevFileStatus" style="font-size:0.78rem;color:#888;font-family:'JetBrains Mono',monospace"></span>
+    </div>
+    <div id="compResultBanner" style="display:none;margin-top:14px;padding:12px 16px;border-radius:5px;font-size:0.83rem;line-height:1.8;background:#f0fff4;border:1px solid #6ee7b7;color:#166534"></div>
+  </div>
+
+  <!-- STEP 3: TABLE EDITOR -->
+  <div class="card" id="editorCard">
+    <div class="section-title">Pending Payment Table
+      <span style="font-size:0.75rem;font-family:'JetBrains Mono',monospace;color:#aaa;font-weight:400;letter-spacing:0" id="rowCount"></span>
+    </div>
+    <div class="section-desc">Enter <strong>Last Invoice Date</strong> per party → DAYS auto-calculates instantly (Invoice Date → Today). No date = uses global fallback or pending-from date.</div>
+
+    <div class="summary-bar" id="summaryBar" style="display:none"></div>
+
+    <!-- TABS -->
+    <div class="tab-bar">
+      <button class="tab-btn active" onclick="switchTab('table')">📋 Table View</button>
+      <button class="tab-btn" onclick="switchTab('compare')">🔄 Compare / Update</button>
+      <button class="tab-btn" onclick="switchTab('add')">➕ Add Entries</button>
+    </div>
+
+    <!-- TABLE TAB -->
+    <div class="tab-pane active" id="tab-table">
+      <div class="table-wrap" id="tableWrap">
+        <div class="empty-state">
+          <div class="empty-state-icon">📑</div>
+          <div class="empty-state-text">Upload a Tally XLSX or load demo data to get started.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- COMPARE TAB -->
+    <div class="tab-pane" id="tab-compare">
+      <div style="margin-bottom:14px;font-size:0.85rem;color:#555;line-height:1.7">
+        Use this panel to mark parties as <strong>CLEAR</strong> (payment received) or update outstanding amounts.
+        Search and click a party to update.
+      </div>
+      <div style="display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap">
+        <input type="text" id="compareSearch" placeholder="Search party name…" style="max-width:300px" oninput="renderCompareList()"/>
+        <select id="compareFilter" onchange="renderCompareList()" style="max-width:180px">
+          <option value="all">All Parties</option>
+          <option value="pending">Pending Only</option>
+          <option value="clear">Cleared Only</option>
+        </select>
+      </div>
+      <div id="compareList"></div>
+    </div>
+
+    <!-- ADD TAB -->
+    <div class="tab-pane" id="tab-add">
+      <div style="font-size:0.85rem;color:#555;margin-bottom:12px">Add new parties or manual entries to the sheet.</div>
+      <div class="add-row-grid" style="grid-template-columns: 2fr 1.5fr 1.5fr 1.5fr auto">
+        <div>
+          <label>Party Name</label>
+          <input type="text" id="newParty" placeholder="e.g. BPCL Limited (Varanasi)"/>
+        </div>
+        <div>
+          <label>Sales Person</label>
+          <input type="text" id="newSalesPerson" placeholder="Name…"/>
+        </div>
+        <div>
+          <label>Outstanding Amount (₹)</label>
+          <input type="number" id="newAmount" placeholder="0.00" step="0.01"/>
+        </div>
+        <div>
+          <label>Last Invoice Date</label>
+          <input type="date" id="newInvDate"/>
+        </div>
+        <div>
+          <button class="btn btn-primary" style="height:38px;padding:8px 18px" onclick="addManualRow()">+ Add</button>
+        </div>
+      </div>
+      <div style="margin-top:10px">
+        <label>Status</label>
+        <select id="newStatus" style="max-width:200px;margin-top:5px">
+          <option value="PENDING">PENDING</option>
+          <option value="CLEAR">CLEAR</option>
+        </select>
+      </div>
+    </div>
+
+    <!-- EXPORT BUTTONS -->
+    <div class="btn-group no-print">
+      <button class="btn btn-success" onclick="exportXLSX()">
+        <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm4 18H6V4h7v5h5v11z"/></svg>
+        Export to Excel
+      </button>
+      <button class="btn btn-info" onclick="exportPDF()">
+        <svg viewBox="0 0 24 24"><path d="M20 2H8c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-8.5 7.5c0 .83-.67 1.5-1.5 1.5H9v2H7.5V7H10c.83 0 1.5.67 1.5 1.5v1zm5 2c0 .83-.67 1.5-1.5 1.5h-2.5V7H15c.83 0 1.5.67 1.5 1.5v3zm4-3H19v1h1.5V11H19v2h-1.5V7h3v1.5zM9 9.5h1v-1H9v1zM4 6H2v14c0 1.1.9 2 2 2h14v-2H4V6zm10 5.5h1v-3h-1v3z"/></svg>
+        Export to PDF
+      </button>
+      <button class="btn btn-outline" onclick="recalcDays()">
+        <svg viewBox="0 0 24 24"><path d="M17.65 6.35C16.2 4.9 14.21 4 12 4c-4.42 0-7.99 3.58-7.99 8s3.57 8 7.99 8c3.73 0 6.84-2.55 7.73-6h-2.08c-.82 2.33-3.04 4-5.65 4-3.31 0-6-2.69-6-6s2.69-6 6-6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>
+        Recalculate Days
+      </button>
+      <button class="btn btn-outline" onclick="clearAll()" style="color:var(--accent);border-color:var(--accent)">
+        <svg viewBox="0 0 24 24"><path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z"/></svg>
+        Clear All
+      </button>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<script>
+// ────────────────────────────────────────────────
+// STATE
+// ────────────────────────────────────────────────
+let rows = []; // {id, partyName, amount, invoiceDate, status, manualDays}
+let workbookData = null; // parsed workbook
+
+// ────────────────────────────────────────────────
+// UTILS
+// ────────────────────────────────────────────────
+function showAlert(type, msg){
+  ['Info','Success','Error'].forEach(t=>{ document.getElementById('alert'+t).style.display='none'; });
+  const el = document.getElementById('alert'+type);
+  el.textContent = msg; el.style.display = 'block';
+  setTimeout(()=>el.style.display='none', 4000);
+}
+function fmtDate(d){ if(!d) return ''; const dt = new Date(d); if(isNaN(dt)) return d; return dt.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'}); }
+function fmtAmt(v){ if(v===null||v===undefined||v==='') return '—'; const n=parseFloat(v); if(isNaN(n)) return v; return '₹ '+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function calcDays(row){
+  const asOn = document.getElementById('asOnDate').value || new Date().toISOString().split('T')[0];
+  const globalInv = document.getElementById('globalInvoiceDate').value;
+  const pending = document.getElementById('pendingFromDate').value;
+  // Row's OWN invoice date has highest priority; global invoice is fallback; pending-from is last resort
+  const invDate = row.invoiceDate || globalInv;
+  if(invDate){
+    const d1 = new Date(invDate), d2 = new Date(asOn);
+    if(!isNaN(d1)&&!isNaN(d2)) return Math.max(0, Math.floor((d2-d1)/(1000*60*60*24)));
+  }
+  if(pending){
+    const d1 = new Date(pending), d2 = new Date(asOn);
+    if(!isNaN(d1)&&!isNaN(d2)) return Math.max(0, Math.floor((d2-d1)/(1000*60*60*24)));
+  }
+  return row.manualDays !== undefined ? row.manualDays : '—';
+}
+function onInvoiceDateChange(id, val){
+  const r = rows.find(x=>x.id===id);
+  if(r){ r.invoiceDate = val; }
+  const badge = document.getElementById('days_'+id);
+  if(badge && r){ badge.innerHTML = daysBadge(calcDays(r)); }
+  renderSummary();
+}
+function daysBadge(d){
+  if(d==='—'||d===null) return `<span class="days-badge" style="background:#eee;color:#999">—</span>`;
+  const n = parseInt(d);
+  let cls = 'days-ok';
+  if(n>=90) cls='days-90'; else if(n>=60) cls='days-60'; else if(n>=30) cls='days-30';
+  return `<span class="days-badge ${cls}">${n}d</span>`;
+}
+function nextId(){ return Date.now()+Math.random(); }
+function switchTab(t){
+  document.querySelectorAll('.tab-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.tab-pane').forEach(p=>p.classList.remove('active'));
+  document.getElementById('tab-'+t).classList.add('active');
+  event.target.classList.add('active');
+  if(t==='compare') renderCompareList();
+}
+// Set default dates
+(function(){
+  const today = new Date().toISOString().split('T')[0];
+  document.getElementById('asOnDate').value = today;
+  const d = new Date(); d.setDate(d.getDate()-30);
+  document.getElementById('pendingFromDate').value = d.toISOString().split('T')[0];
+})();
+
+// ────────────────────────────────────────────────
+// FILE UPLOAD
+// ────────────────────────────────────────────────
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('drag-over');});
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drag-over'));
+dropZone.addEventListener('drop',e=>{
+  e.preventDefault(); dropZone.classList.remove('drag-over');
+  if(e.dataTransfer.files[0]) readFile(e.dataTransfer.files[0]);
+});
+fileInput.addEventListener('change',()=>{ if(fileInput.files[0]) readFile(fileInput.files[0]); });
+
+function readFile(file){
+  document.getElementById('fileChosen').style.display='block';
+  document.getElementById('fileChosen').textContent = '✓ '+file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    workbookData = XLSX.read(e.target.result, {type:'binary'});
+    const sel = document.getElementById('sheetSelect');
+    sel.innerHTML = '';
+    workbookData.SheetNames.forEach(s=>{
+      const opt = document.createElement('option'); opt.value=s; opt.textContent=s; sel.appendChild(opt);
+    });
+    showAlert('Success', `Loaded "${file.name}" — ${workbookData.SheetNames.length} sheet(s) found. Select a sheet and click Load.`);
+  };
+  reader.readAsBinaryString(file);
+}
+
+function loadSheetData(){
+  if(!workbookData){ showAlert('Error','Please upload a Tally XLSX file first.'); return; }
+  const sheetName = document.getElementById('sheetSelect').value;
+  if(!sheetName){ showAlert('Error','Please select a sheet.'); return; }
+  const ws = workbookData.Sheets[sheetName];
+  const data = XLSX.utils.sheet_to_json(ws, {header:1, defval:''});
+
+  // Find data start (row after "Debit Credit" header, row 15 in 0-index = index 15)
+  let startIdx = -1;
+  for(let i=0;i<data.length;i++){
+    const row = data[i];
+    if(row.some(c=>typeof c==='string' && c.toString().toLowerCase().includes('debit'))){
+      startIdx = i+1; break;
+    }
+  }
+  if(startIdx<0){ showAlert('Error','Could not find data table in sheet. Expected Tally Group Summary format.'); return; }
+
+  const newRows = [];
+  for(let i=startIdx;i<data.length;i++){
+    const r = data[i];
+    const name = (r[0]||'').toString().trim();
+    if(!name || name.toLowerCase().includes('grand total') || name.toLowerCase().includes('total')) continue;
+    const debit = parseFloat(r[1])||0;
+    const credit = parseFloat(r[2])||0;
+    const amount = debit > 0 ? debit : (credit > 0 ? -credit : 0);
+    if(amount === 0 && !name) continue;
+    newRows.push({ id: nextId(), partyName: name, amount: amount < 0 ? 0 : amount, invoiceDate: '', status: amount > 0 ? 'PENDING' : 'CLEAR', manualDays: undefined });
+  }
+  if(newRows.length===0){ showAlert('Error','No party data found in selected sheet.'); return; }
+  rows = newRows;
+  document.getElementById('groupName').value = sheetName;
+  document.getElementById('sheetTitle').value = sheetName + ' — Pending Payment Sheet';
+  renderTable(); renderSummary();
+  showAlert('Success', `Loaded ${rows.length} parties from sheet "${sheetName}".`);
+}
+
+// ────────────────────────────────────────────────
+// DEMO DATA
+// ────────────────────────────────────────────────
+function loadDemo(){
+  const asOn = document.getElementById('asOnDate').value || new Date().toISOString().split('T')[0];
+  const base = new Date(asOn);
+  function daysAgo(d){ const dt = new Date(base); dt.setDate(dt.getDate()-d); return dt.toISOString().split('T')[0]; }
+  rows = [
+    {id:nextId(),partyName:'Indian Oil Corporation Limited (Varanasi)',amount:1654796.38,invoiceDate:daysAgo(45),status:'PENDING'},
+    {id:nextId(),partyName:'Indian Oil Corporation Limited (Jharsuguda)',amount:1355014.91,invoiceDate:daysAgo(62),status:'PENDING'},
+    {id:nextId(),partyName:'INDIAN OIL CORPORATION LIMITED (TIRUNELVELI)',amount:1636457.44,invoiceDate:daysAgo(30),status:'PENDING'},
+    {id:nextId(),partyName:'Indian Oil Corporation (Loni)',amount:1364720.58,invoiceDate:daysAgo(91),status:'PENDING'},
+    {id:nextId(),partyName:'IOCL;TCS',amount:5730151.12,invoiceDate:daysAgo(15),status:'PENDING'},
+    {id:nextId(),partyName:'MAKEEN ENERGY INDIA PRIVATE LIMITED (MALANPUR)',amount:807575,invoiceDate:daysAgo(55),status:'PENDING'},
+    {id:nextId(),partyName:'INDIAN OIL CORPORATION LIMITED (KONDAPALLI)',amount:475559,invoiceDate:daysAgo(22),status:'PENDING'},
+    {id:nextId(),partyName:'INDIAN OIL CORPORATION LIMITED (GORAKHPUR)',amount:0,invoiceDate:daysAgo(10),status:'CLEAR'},
+    {id:nextId(),partyName:'Indian Oil Corporation (GUWAHATI)',amount:131361.29,invoiceDate:daysAgo(78),status:'PENDING'},
+    {id:nextId(),partyName:'INDIAN OIL CORPORATION LIMITED (AGARTALA)',amount:21013.62,invoiceDate:daysAgo(33),status:'PENDING'},
+  ];
+  document.getElementById('sheetTitle').value = 'IOCL GROUP — Pending Payment Sheet';
+  document.getElementById('groupName').value = 'IOCL GROUP';
+  renderTable(); renderSummary();
+  showAlert('Success','Demo data loaded — 10 parties.');
+}
+
+// ────────────────────────────────────────────────
+// RENDER TABLE
+// ────────────────────────────────────────────────
+function renderTable(){
+  const wrap = document.getElementById('tableWrap');
+  if(rows.length===0){
+    wrap.innerHTML = `<div class="empty-state"><div class="empty-state-icon">📑</div><div class="empty-state-text">No data loaded yet.</div></div>`;
+    document.getElementById('rowCount').textContent = '';
+    return;
+  }
+  document.getElementById('rowCount').textContent = `${rows.length} parties`;
+  const hasNote = rows.some(r=>r.compNote);
+  let html = `<table><thead><tr>
+    <th>S.No.</th><th>Party Name</th><th>Sales Person</th><th>Outstanding Amt (Rs.)</th><th>Last Invoice Date</th>
+    <th>Days Pending</th><th>Status</th>${hasNote?'<th>Compare Note</th>':''}<th>Action</th></tr></thead><tbody>`;
+  rows.forEach((r,i)=>{
+    const d = calcDays(r);
+    const globalSP = document.getElementById('salesPerson').value;
+    const sp = r.salesPerson !== undefined ? r.salesPerson : globalSP;
+    html += `<tr>
+      <td class="sno">${i+1}</td>
+      <td><input type="text" value="${escHtml(r.partyName)}" onchange="updateRow(${r.id},'partyName',this.value)" style="border:none;background:transparent;width:100%;font-family:inherit;font-size:0.85rem;min-width:200px"/></td>
+      <td><input type="text" value="${escHtml(sp)}" onchange="updateRow(${r.id},'salesPerson',this.value)" style="border:none;background:transparent;width:100%;font-family:inherit;font-size:0.82rem;min-width:120px;color:#1a6bc8" placeholder="Sales person…"/></td>
+      <td class="amt">
+        <div style="display:flex;align-items:center;gap:4px;justify-content:flex-end">
+          <span style="font-family:'JetBrains Mono',monospace;font-size:0.78rem;font-weight:700;color:#555">Rs.</span>
+          <input type="number" value="${r.amount}" onchange="updateRow(${r.id},'amount',parseFloat(this.value)||0)" style="border:none;background:transparent;width:100%;text-align:right;font-family:'JetBrains Mono',monospace;font-size:0.85rem;font-weight:700;color:#0d0d0d;min-width:100px"/>
+        </div>
+      </td>
+      <td>
+        <div style="display:flex;flex-direction:column;gap:4px">
+          <input type="date" value="${r.invoiceDate||''}"
+            oninput="onInvoiceDateChange(${r.id},this.value)"
+            onchange="onInvoiceDateChange(${r.id},this.value)"
+            style="font-size:0.78rem;padding:3px 6px;width:148px;border:1.5px solid #c8b89a;border-radius:3px;background:#fffbf0"
+            title="Enter last invoice date — days auto-calculates instantly"/>
+          ${r.invoiceDate ? '' : '<span style="font-size:0.68rem;color:#c8321a;font-weight:600">⚠ Enter date for days</span>'}
+        </div>
+      </td>
+      <td id="days_${r.id}">${daysBadge(d)}</td>
+      <td>
+        <select onchange="updateRow(${r.id},'status',this.value)" style="font-size:0.78rem;padding:3px 6px;border-radius:3px;border:1px solid #ccc">
+          <option value="PENDING" ${r.status==='PENDING'?'selected':''}>PENDING</option>
+          <option value="CLEAR" ${r.status==='CLEAR'?'selected':''}>CLEAR</option>
+          <option value="PARTIAL" ${r.status==='PARTIAL'?'selected':''}>PARTIAL</option>
+        </select>
+      </td>
+      ${hasNote ? `<td style="font-size:0.75rem;font-style:italic;color:${r.compNote&&r.compNote.includes('Cleared')?'#1a8c45':r.compNote&&r.compNote.includes('New')?'#1a6bc8':r.compNote&&r.compNote.includes('↑')?'#c8321a':'#888'}">${r.compNote||''}</td>` : ''}
+      <td><button class="btn-rm" onclick="removeRow(${r.id})">✕</button></td>
+    </tr>`;
+  });
+  html += `</tbody></table>`;
+  wrap.innerHTML = html;
+  renderSummary();
+}
+function escHtml(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function updateRow(id, field, val){
+  const r = rows.find(x=>x.id===id);
+  if(r){ r[field]=val; renderTable(); }
+}
+function removeRow(id){ rows = rows.filter(x=>x.id!==id); renderTable(); renderSummary(); }
+function recalcDays(){ renderTable(); showAlert('Info','Days recalculated based on current dates.'); }
+function clearAll(){ if(confirm('Clear all data?')){ rows=[]; renderTable(); renderSummary(); } }
+
+// ────────────────────────────────────────────────
+// SUMMARY BAR
+// ────────────────────────────────────────────────
+function renderSummary(){
+  const bar = document.getElementById('summaryBar');
+  if(rows.length===0){ bar.style.display='none'; return; }
+  bar.style.display='grid';
+  const pending = rows.filter(r=>r.status==='PENDING');
+  const cleared = rows.filter(r=>r.status==='CLEAR');
+  const totalAmt = pending.reduce((s,r)=>s+(parseFloat(r.amount)||0),0);
+  const maxDays = Math.max(...pending.map(r=>{ const d=calcDays(r); return typeof d==='number'?d:0; }));
+  bar.innerHTML = `
+    <div class="summary-item"><div class="summary-val">${rows.length}</div><div class="summary-lbl">Total Parties</div></div>
+    <div class="summary-item"><div class="summary-val red">${pending.length}</div><div class="summary-lbl">Pending</div></div>
+    <div class="summary-item"><div class="summary-val green">${cleared.length}</div><div class="summary-lbl">Cleared</div></div>
+    <div class="summary-item"><div class="summary-val red" style="font-size:1.2rem">₹${(totalAmt/100000).toFixed(2)}L</div><div class="summary-lbl">Total Outstanding</div></div>
+    <div class="summary-item"><div class="summary-val">${maxDays===0?'—':maxDays+'d'}</div><div class="summary-lbl">Max Days Pending</div></div>
+  `;
+}
+
+// ────────────────────────────────────────────────
+// COMPARE / UPDATE PANEL
+// ────────────────────────────────────────────────
+function renderCompareList(){
+  const q = (document.getElementById('compareSearch').value||'').toLowerCase();
+  const f = document.getElementById('compareFilter').value;
+  const el = document.getElementById('compareList');
+  let filtered = rows;
+  if(q) filtered = filtered.filter(r=>r.partyName.toLowerCase().includes(q));
+  if(f==='pending') filtered = filtered.filter(r=>r.status==='PENDING');
+  if(f==='clear') filtered = filtered.filter(r=>r.status==='CLEAR');
+  if(filtered.length===0){ el.innerHTML='<div style="color:#aaa;font-size:0.85rem;padding:20px">No parties found.</div>'; return; }
+  let html='';
+  filtered.forEach(r=>{
+    const d = calcDays(r);
+    html+=`<div style="display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #e8e0d0;border-radius:5px;margin-bottom:8px;background:#fffdf7;flex-wrap:wrap">
+      <div style="flex:1;min-width:180px">
+        <div style="font-weight:600;font-size:0.85rem">${escHtml(r.partyName)}</div>
+        <div style="font-size:0.75rem;color:#1a6bc8;font-weight:600;margin-top:2px">👤 ${escHtml(r.salesPerson||document.getElementById('salesPerson').value||'—')}</div>
+        <div style="font-size:0.75rem;color:#888;font-family:'JetBrains Mono',monospace">${fmtAmt(r.amount)} · ${daysBadge(d)}</div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input type="number" placeholder="New Amount" id="camt_${r.id}" style="width:130px;font-size:0.82rem;padding:5px 8px" value="${r.amount||''}"/>
+        <input type="date" id="cinv_${r.id}" style="font-size:0.78rem;padding:5px 8px;width:140px" value="${r.invoiceDate||''}"/>
+        <button class="btn btn-outline" style="padding:6px 12px;font-size:0.78rem" onclick="applyUpdate(${r.id})">Update</button>
+        <button class="btn btn-success" style="padding:6px 12px;font-size:0.78rem" onclick="markClear(${r.id})">Mark CLEAR</button>
+      </div>
+    </div>`;
+  });
+  el.innerHTML=html;
+}
+function applyUpdate(id){
+  const r = rows.find(x=>x.id===id);
+  if(!r) return;
+  const newAmt = parseFloat(document.getElementById('camt_'+id)?.value);
+  const newInv = document.getElementById('cinv_'+id)?.value;
+  if(!isNaN(newAmt)) r.amount = newAmt;
+  if(newInv) r.invoiceDate = newInv;
+  renderTable(); renderCompareList(); showAlert('Success','Party updated.');
+}
+function markClear(id){
+  const r = rows.find(x=>x.id===id);
+  if(r){ r.status='CLEAR'; r.amount=0; renderTable(); renderCompareList(); showAlert('Success','Marked as CLEAR.'); }
+}
+
+// ────────────────────────────────────────────────
+// ADD ROW
+// ────────────────────────────────────────────────
+function addManualRow(){
+  const name = document.getElementById('newParty').value.trim();
+  if(!name){ showAlert('Error','Party name is required.'); return; }
+  const amount = parseFloat(document.getElementById('newAmount').value)||0;
+  const invDate = document.getElementById('newInvDate').value;
+  const status = document.getElementById('newStatus').value;
+  const sp = document.getElementById('newSalesPerson').value.trim() || document.getElementById('salesPerson').value;
+  rows.push({ id:nextId(), partyName:name, salesPerson:sp, amount, invoiceDate:invDate, status });
+  document.getElementById('newParty').value='';
+  document.getElementById('newSalesPerson').value='';
+  document.getElementById('newAmount').value='';
+  document.getElementById('newInvDate').value='';
+  renderTable(); renderSummary();
+  showAlert('Success',`"${name}" added.`);
+}
+
+// ────────────────────────────────────────────────
+// EXPORT XLSX
+// ────────────────────────────────────────────────
+function exportXLSX(){
+  if(rows.length===0){ showAlert('Error','No data to export.'); return; }
+  const wb = XLSX.utils.book_new();
+  const title = document.getElementById('sheetTitle').value || 'Pending Payment Sheet';
+  const asOn = document.getElementById('asOnDate').value;
+  const fromDate = document.getElementById('pendingFromDate').value;
+  const prepBy = document.getElementById('preparedBy').value;
+  const group = document.getElementById('groupName').value;
+  const salesPerson = document.getElementById('salesPerson').value;
+  const salesContact = document.getElementById('salesContact').value;
+
+  // Header rows
+  const headerData = [
+    ['Surface Paints Pvt. Ltd.'],
+    ['Regd. Office: Gata No 188, 15Km. Sitapur Road, Navi Kot Nandana, Bakshi Ka Talab, Lucknow-226201'],
+    [],
+    [title],
+    ['Group:', group, '', 'As On Date:', fmtDate(asOn)],
+    ['Pending From:', fmtDate(fromDate), '', 'Prepared By:', prepBy],
+    ['Sales Person:', salesPerson, '', 'Contact:', salesContact],
+    [],
+    ['S.No.', 'PARTY NAME', 'SALES PERSON', 'OUTSTANDING AMOUNT (₹)', 'LAST INVOICE DATE', 'DAYS PENDING', 'STATUS'],
+  ];
+  rows.forEach((r,i)=>{
+    const d = calcDays(r);
+    const sp = r.salesPerson !== undefined ? r.salesPerson : salesPerson;
+    headerData.push([
+      i+1,
+      r.partyName,
+      sp,
+      parseFloat(r.amount)||0,
+      r.invoiceDate ? fmtDate(r.invoiceDate) : '',
+      typeof d==='number' ? d : '',
+      r.status
+    ]);
+  });
+  // Grand total row
+  const totalAmt = rows.reduce((s,r)=>s+(parseFloat(r.amount)||0),0);
+  headerData.push(['','Grand Total','',totalAmt,'','','']);
+
+  const ws = XLSX.utils.aoa_to_sheet(headerData);
+  // Column widths
+  ws['!cols'] = [{wch:6},{wch:46},{wch:22},{wch:22},{wch:20},{wch:14},{wch:12}];
+  XLSX.utils.book_append_sheet(wb, ws, 'Pending Payments');
+  const filename = (title.replace(/[^a-zA-Z0-9 ]/g,'_').replace(/\s+/g,'_'))+'.xlsx';
+  XLSX.writeFile(wb, filename);
+  showAlert('Success','Excel file downloaded!');
+}
+
+// ────────────────────────────────────────────────
+// PREVIOUS SHEET DATA
+// ────────────────────────────────────────────────
+let prevRows = []; // parsed previous sheet rows
+
+const prevDropZone = document.getElementById('prevDropZone');
+const prevFileInput = document.getElementById('prevFileInput');
+prevDropZone.addEventListener('dragover',e=>{e.preventDefault();prevDropZone.classList.add('drag-over');});
+prevDropZone.addEventListener('dragleave',()=>prevDropZone.classList.remove('drag-over'));
+prevDropZone.addEventListener('drop',e=>{
+  e.preventDefault(); prevDropZone.classList.remove('drag-over');
+  if(e.dataTransfer.files[0]) readPrevFile(e.dataTransfer.files[0]);
+});
+prevFileInput.addEventListener('change',()=>{ if(prevFileInput.files[0]) readPrevFile(prevFileInput.files[0]); });
+
+function readPrevFile(file){
+  document.getElementById('prevFileChosen').style.display='block';
+  document.getElementById('prevFileChosen').textContent = '✓ '+file.name;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const wb2 = XLSX.read(e.target.result, {type:'binary'});
+    // Parse first sheet that has data rows
+    let parsed = [];
+    for(const sn of wb2.SheetNames){
+      const data = XLSX.utils.sheet_to_json(wb2.Sheets[sn],{header:1,defval:''});
+      let startIdx=-1;
+      for(let i=0;i<data.length;i++){
+        if(data[i].some(c=>typeof c==='string'&&c.toLowerCase().includes('debit'))){startIdx=i+1;break;}
+      }
+      // Also try to find S.No. style header (exported from this tool)
+      if(startIdx<0){
+        for(let i=0;i<data.length;i++){
+          const row=data[i];
+          if(row.some(c=>typeof c==='string'&&c.toLowerCase().includes('party name'))){startIdx=i+1;break;}
+        }
+      }
+      if(startIdx>=0){
+        for(let i=startIdx;i<data.length;i++){
+          const r=data[i];
+          const name=(r[0]||r[1]||'').toString().trim();
+          if(!name||name.toLowerCase().includes('grand total')||name.toLowerCase().includes('total')) continue;
+          // Handle both tally format (name,debit,credit) and tool format (sno,name,sp,amount,date,days,status)
+          let amount=0;
+          if(typeof r[1]==='number'&&typeof r[2]==='number'){
+            amount=r[1]>0?r[1]:(r[2]>0?r[2]:0);
+          } else if(typeof r[3]==='number'){
+            amount=r[3];
+          } else {
+            const v=parseFloat(r[1])||parseFloat(r[2])||parseFloat(r[3])||0;
+            amount=v;
+          }
+          parsed.push({partyName:name, amount});
+        }
+        if(parsed.length>0) break;
+      }
+    }
+    prevRows = parsed;
+    document.getElementById('prevFileStatus').textContent = `${parsed.length} parties loaded from previous sheet`;
+    showAlert('Success',`Previous sheet loaded — ${parsed.length} parties. Click "Run Comparison".`);
+  };
+  reader.readAsBinaryString(file);
+}
+
+function runComparison(){
+  if(prevRows.length===0){ showAlert('Error','Please upload a previous sheet first.'); return; }
+  if(rows.length===0){ showAlert('Error','Please load current sheet data first.'); return; }
+
+  // Normalise name for matching
+  const norm = s => s.toLowerCase().replace(/\s+/g,' ').replace(/[^a-z0-9 ()]/g,'').trim();
+
+  const prevMap = {};
+  prevRows.forEach(r=>{ prevMap[norm(r.partyName)] = r; });
+
+  let cleared=0, increased=0, newParty=0, unchanged=0;
+
+  rows.forEach(r=>{
+    const key = norm(r.partyName);
+    if(prevMap[key]){
+      const prev = prevMap[key];
+      const curAmt = parseFloat(r.amount)||0;
+      const prevAmt = parseFloat(prev.amount)||0;
+      if(curAmt===0 || r.status==='CLEAR'){
+        r.status='CLEAR'; r.compNote='Cleared ✓'; cleared++;
+      } else if(curAmt > prevAmt){
+        r.status='PENDING'; r.compNote=`↑ Was ₹${prevAmt.toLocaleString('en-IN')}`; increased++;
+      } else if(curAmt < prevAmt){
+        r.status='PENDING'; r.compNote=`↓ Was ₹${prevAmt.toLocaleString('en-IN')}`; unchanged++;
+      } else {
+        r.status='PENDING'; r.compNote='No change'; unchanged++;
+      }
+    } else {
+      r.status='PENDING'; r.compNote='🆕 New Party'; newParty++;
+    }
+  });
+
+  renderTable();
+  const banner = document.getElementById('compResultBanner');
+  banner.style.display='block';
+  banner.innerHTML = `<strong>Comparison Complete:</strong> &nbsp;
+    <span style="color:var(--green)">✓ ${cleared} Cleared</span> &nbsp;|&nbsp;
+    <span style="color:var(--accent)">↑ ${increased} Increased</span> &nbsp;|&nbsp;
+    <span style="color:#1a6bc8">🆕 ${newParty} New Parties</span> &nbsp;|&nbsp;
+    <span style="color:#888">${unchanged} Unchanged/Reduced</span>`;
+  showAlert('Success','Comparison applied to table. Check Compare Notes column.');
+}
+
+// ────────────────────────────────────────────────
+// EXPORT PDF  (complete rewrite — clean professional layout)
+// ────────────────────────────────────────────────
+function fmtRs(v){
+  if(v===null||v===undefined||v===''||v==='—') return '—';
+  const n=parseFloat(v);
+  if(isNaN(n)||n===0) return '—';
+  return 'Rs. '+n.toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function fmtRsBold(doc, x, y, v, maxW){
+  const txt = fmtRs(v);
+  doc.setFont('helvetica','bold');
+  doc.text(txt, x, y, {align:'right', maxWidth: maxW||40});
+  doc.setFont('helvetica','normal');
+}
+
+function exportPDF(){
+  if(rows.length===0){ showAlert('Error','No data to export.'); return; }
+  const {jsPDF} = window.jspdf;
+  const doc = new jsPDF({orientation:'landscape', unit:'mm', format:'a4'});
+  const pW = doc.internal.pageSize.getWidth();   // 297
+  const pH = doc.internal.pageSize.getHeight();  // 210
+  const ML = 12, MR = 12;
+
+  const title      = document.getElementById('sheetTitle').value || 'Pending Payment Sheet';
+  const asOn       = document.getElementById('asOnDate').value;
+  const fromDate   = document.getElementById('pendingFromDate').value;
+  const prepBy     = document.getElementById('preparedBy').value;
+  const group      = document.getElementById('groupName').value;
+  const salesPer   = document.getElementById('salesPerson').value;
+  const salesCont  = document.getElementById('salesContact').value;
+
+  // ── HEADER BOX ──────────────────────────────────
+  // Company name
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(15);
+  doc.setTextColor(15,15,15);
+  doc.text('Surface Paints Pvt. Ltd.', pW/2, 13, {align:'center'});
+
+  doc.setFont('helvetica','normal');
+  doc.setFontSize(7.5);
+  doc.setTextColor(80,80,80);
+  doc.text('Gata No 188, 15Km. Sitapur Road, Navi Kot Nandana, Bakshi Ka Talab, Lucknow-226201', pW/2, 18.5, {align:'center'});
+  doc.text('E-Mail: info@surfacepaints.com   |   CIN: U24222UP2005PTC029768', pW/2, 22.5, {align:'center'});
+
+  // Red divider
+  doc.setDrawColor(200,50,26); doc.setLineWidth(0.8);
+  doc.line(ML, 25, pW-MR, 25);
+
+  // Sheet title in red bold centered
+  doc.setFont('helvetica','bold');
+  doc.setFontSize(11);
+  doc.setTextColor(200,50,26);
+  doc.text(title.toUpperCase(), pW/2, 31, {align:'center'});
+
+  // Thin black divider below title
+  doc.setDrawColor(200,200,200); doc.setLineWidth(0.3);
+  doc.line(ML, 33.5, pW-MR, 33.5);
+
+  // ── META INFO (3 columns: left, center, right) ──
+  doc.setTextColor(15,15,15);
+  doc.setFontSize(8.5);
+  const col1x=ML, col2x=pW/2-30, col3x=pW/2+20;
+  const metaRows=[
+    ['Group:',       group||'—',    'As On Date:', fmtDate(asOn)||'—'],
+    ['Pending From:',fmtDate(fromDate)||'—','Prepared By:', prepBy||'—'],
+    ['Sales Person:',salesPer||'—', 'Contact:',    salesCont||'—'],
+  ];
+  let metaY = 39;
+  metaRows.forEach(m=>{
+    doc.setFont('helvetica','bold');   doc.text(m[0], col1x, metaY);
+    doc.setFont('helvetica','normal'); doc.text(m[1], col1x+26, metaY);
+    doc.setFont('helvetica','bold');   doc.text(m[2], col3x, metaY);
+    doc.setFont('helvetica','normal'); doc.text(m[3], col3x+26, metaY);
+    metaY += 5;
+  });
+
+  // Thin divider after meta
+  doc.setDrawColor(180,176,154); doc.setLineWidth(0.3);
+  doc.line(ML, metaY+1, pW-MR, metaY+1);
+
+  // ── TABLE ────────────────────────────────────────
+  const hasCompNote = rows.some(r=>r.compNote);
+  const salesPerson = salesPer;
+
+  const tableHead = hasCompNote
+    ? [['S.No.','PARTY NAME','SALES PERSON','OUTSTANDING\nAMOUNT (Rs.)','LAST INVOICE\nDATE','DAYS\nPENDING','STATUS','NOTE']]
+    : [['S.No.','PARTY NAME','SALES PERSON','OUTSTANDING\nAMOUNT (Rs.)','LAST INVOICE\nDATE','DAYS\nPENDING','STATUS']];
+
+  const tableBody = rows.map((r,i)=>{
+    const d = calcDays(r);
+    const sp = r.salesPerson!==undefined ? r.salesPerson : salesPerson;
+    const amt = (r.status==='CLEAR'||parseFloat(r.amount)===0) ? '—' : fmtRs(r.amount);
+    const dStr = typeof d==='number' ? d+'d' : '—';
+    const row = [i+1, r.partyName, sp||'—', amt, r.invoiceDate?fmtDate(r.invoiceDate):'—', dStr, r.status];
+    if(hasCompNote) row.push(r.compNote||'');
+    return row;
+  });
+
+  const totalAmt = rows.filter(r=>r.status!=='CLEAR').reduce((s,r)=>s+(parseFloat(r.amount)||0),0);
+  const grandRow = ['','GRAND TOTAL','', fmtRs(totalAmt),'','',''];
+  if(hasCompNote) grandRow.push('');
+  tableBody.push(grandRow);
+
+  // Column widths depend on whether compNote column exists
+  const colStyles = hasCompNote ? {
+    0:{cellWidth:9,  halign:'center'},
+    1:{cellWidth:64},
+    2:{cellWidth:28, halign:'center'},
+    3:{cellWidth:34, halign:'right', fontStyle:'bold'},
+    4:{cellWidth:26, halign:'center'},
+    5:{cellWidth:17, halign:'center'},
+    6:{cellWidth:18, halign:'center'},
+    7:{cellWidth:32},
+  } : {
+    0:{cellWidth:9,  halign:'center'},
+    1:{cellWidth:80},
+    2:{cellWidth:30, halign:'center'},
+    3:{cellWidth:38, halign:'right', fontStyle:'bold'},
+    4:{cellWidth:28, halign:'center'},
+    5:{cellWidth:18, halign:'center'},
+    6:{cellWidth:20, halign:'center'},
+  };
+
+  const amtColIdx = 3;
+  const statusColIdx = 6;
+  const grandIdx = tableBody.length - 1;
+
+  doc.autoTable({
+    startY: metaY + 4,
+    head: tableHead,
+    body: tableBody,
+    margin: {left: ML, right: MR},
+    styles:{
+      font:'helvetica',
+      fontSize: 8,
+      cellPadding: {top:3.5, bottom:3.5, left:3, right:3},
+      lineColor: [220,215,205],
+      lineWidth: 0.3,
+      overflow:'linebreak',
+    },
+    headStyles:{
+      fillColor:[20,20,20],
+      textColor:[245,241,232],
+      fontStyle:'bold',
+      fontSize:8,
+      halign:'center',
+      valign:'middle',
+      minCellHeight:10,
+    },
+    columnStyles: colStyles,
+    alternateRowStyles:{ fillColor:[252,249,243] },
+    didParseCell: function(d){
+      if(d.section==='body'){
+        const rawStatus = d.row.raw[statusColIdx];
+        const isGrand = d.row.index===grandIdx;
+
+        // Amount column — always bold
+        if(d.column.index===amtColIdx){
+          d.cell.styles.fontStyle='bold';
+          d.cell.styles.fontSize=8.5;
+        }
+        // Status colouring
+        if(d.column.index===statusColIdx){
+          if(rawStatus==='CLEAR')   { d.cell.styles.textColor=[26,140,69];  d.cell.styles.fontStyle='bold'; }
+          if(rawStatus==='PENDING') { d.cell.styles.textColor=[200,50,26];  d.cell.styles.fontStyle='bold'; }
+          if(rawStatus==='PARTIAL') { d.cell.styles.textColor=[180,120,0];  d.cell.styles.fontStyle='bold'; }
+        }
+        // Sales person — blue bold
+        if(d.column.index===2 && !isGrand){
+          d.cell.styles.textColor=[26,107,200];
+          d.cell.styles.fontStyle='bold';
+        }
+        // Grand total row
+        if(isGrand){
+          d.cell.styles.fontStyle='bold';
+          d.cell.styles.fillColor=[240,235,220];
+          d.cell.styles.fontSize=9;
+          if(d.column.index===amtColIdx) d.cell.styles.textColor=[180,30,10];
+        }
+        // Days — colour by urgency
+        if(d.column.index===5 && !isGrand){
+          const dv = parseInt(d.cell.raw);
+          if(dv>=90) d.cell.styles.textColor=[180,0,0];
+          else if(dv>=60) d.cell.styles.textColor=[180,80,0];
+          else if(dv>=30) d.cell.styles.textColor=[140,100,0];
+          else d.cell.styles.textColor=[20,120,60];
+          d.cell.styles.fontStyle='bold';
+        }
+      }
+    },
+    didDrawPage: function(){
+      const pg = doc.internal.getCurrentPageInfo().pageNumber;
+      doc.setFontSize(7); doc.setTextColor(160);
+      doc.text(
+        `Page ${pg}   |   Generated: ${new Date().toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'numeric'})}   |   Surface Paints Pvt. Ltd.`,
+        pW/2, pH-5, {align:'center'}
+      );
+      // repeat header on subsequent pages
+      if(pg>1){
+        doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(200,50,26);
+        doc.text(title.toUpperCase()+' (contd.)', pW/2, 8, {align:'center'});
+        doc.setTextColor(0);
+      }
+    }
+  });
+
+  const filename = (title.replace(/[^a-zA-Z0-9 ]/g,'_').replace(/\s+/g,'_'))+'.pdf';
+  doc.save(filename);
+  showAlert('Success','PDF downloaded!');
+}
+
+</script>
+</body>
+</html>
